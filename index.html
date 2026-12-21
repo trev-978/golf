@@ -17,6 +17,7 @@ button.go{width:100%;margin-top:16px;background:#facc15;border-color:#facc15;col
 .wide{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}td,th{border:1px solid #9bb5a2;padding:4px;text-align:center}
 button.on::before{content:"✓ "}
 #msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#102a1a;color:#fff;padding:10px 20px;border-radius:24px;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none}
+.track{display:grid;grid-template-columns:1fr;gap:10px}.track button{text-align:left}
 </style></head><body><header>Golf Stats</header><main id="app"></main><div id="msg" role="status"></div>
 <script>
 const OPT=[["putts","Putts"],["fairway","Fairway hit"],["gir","Green in regulation"],["lost_balls","Lost balls"],["penalties","Penalty strokes"]];
@@ -42,7 +43,7 @@ function home(){
  <label for="c">Course</label><input type="text" id="c" maxlength="60">
  <label for="h">Course handicap (-10 to 54)</label><input type="number" id="h" step="0.1" value="${get("hcp","")}">
  <p>Green with ✓ means selected.</p><label>Holes</label><button data-n="9">9</button> <button data-n="18" class="on">18</button>
- <label>Track</label>${OPT.map(o=>`<button class="on" data-t="${o[0]}">${o[1]}</button> `).join("")}
+ <label>Stats to track</label><div class="track">${OPT.map(o=>`<button class="on" data-t="${o[0]}">${o[1]}</button> `).join("")}</div>
  <button class="go" id="start">Start round</button>
  <p>${n} saved round(s)</p><button id="exp">Back up rounds</button> <label>Import rounds (.json)<input type="file" id="imp" accept=".json" multiple></label>`;
  app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>app.querySelectorAll("[data-n]").forEach(x=>x.classList.toggle("on",x==b)));
