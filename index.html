@@ -15,7 +15,9 @@ button.go{width:100%;margin-top:16px;background:#facc15;border-color:#facc15;col
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #cfdcd2}
 .row b.n{font-size:28px;min-width:40px;text-align:center;display:inline-block}
 .wide{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}td,th{border:1px solid #9bb5a2;padding:4px;text-align:center}
-</style></head><body><header>Golf Stats</header><main id="app"></main>
+button.on::before{content:"✓ "}
+#msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#102a1a;color:#fff;padding:10px 20px;border-radius:24px;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none}
+</style></head><body><header>Golf Stats</header><main id="app"></main><div id="msg" role="status"></div>
 <script>
 const OPT=[["putts","Putts"],["fairway","Fairway hit"],["gir","Green in regulation"],["lost_balls","Lost balls"],["penalties","Penalty strokes"]];
 const LABEL={over_par_per_hole:"Strokes over par per hole",putts_per_hole:"Putting",fairway_pct:"Fairways hit",gir_pct:"Greens in regulation",lost_per_18:"Lost balls",penalties_per_18:"Penalty strokes"};
@@ -39,7 +41,7 @@ function home(){
  app.innerHTML=`${R?'<button class="go" id="res">Resume round</button>':""}
  <label for="c">Course</label><input type="text" id="c" maxlength="60">
  <label for="h">Course handicap (-10 to 54)</label><input type="number" id="h" step="0.1" value="${get("hcp","")}">
- <label>Holes</label><button data-n="9">9</button> <button data-n="18" class="on">18</button>
+ <p>Green with ✓ means selected.</p><label>Holes</label><button data-n="9">9</button> <button data-n="18" class="on">18</button>
  <label>Track</label>${OPT.map(o=>`<button class="on" data-t="${o[0]}">${o[1]}</button> `).join("")}
  <button class="go" id="start">Start round</button>
  <p>${n} saved round(s)</p><button id="exp">Back up rounds</button> <label>Import rounds (.json)<input type="file" id="imp" accept=".json" multiple></label>`;
@@ -63,6 +65,12 @@ function home(){
  };
 }
 
+function moved(dir,text){
+ app.animate([{transform:`translateX(${dir*60}px)`,opacity:0},{transform:"none",opacity:1}],250);
+ msg.textContent=text;
+ msg.animate([{opacity:1},{opacity:1,offset:.8},{opacity:0}],1200);
+}
+
 function play(){
  const i=R.i,t=R.t;
  const H=R.holes[i]||(R.holes[i]={hole:i+1,par:4,score:4,putts:t.includes("putts")?2:null,fairway:t.includes("fairway")?false:null,gir:t.includes("gir")?false:null,lost_balls:t.includes("lost_balls")?0:null,penalties:t.includes("penalties")?0:null});
@@ -80,8 +88,8 @@ function play(){
   play();
  });
  app.querySelectorAll("[data-y]").forEach(b=>b.onclick=()=>{H[b.dataset.y]=b.dataset.v=="1";play()});
- back.onclick=()=>{if(i){R.i--;play()}else home()};
- next.onclick=()=>{if(i+1<R.n){R.i++;play()}else finish()};
+ back.onclick=()=>{if(i){R.i--;play();moved(-1,"Back to hole "+i)}else home()};
+ next.onclick=()=>{if(i+1<R.n){R.i++;play();moved(1,"Hole "+(i+1)+" saved ✓")}else finish()};
  put("current",R);scrollTo(0,0);
 }
 
