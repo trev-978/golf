@@ -1,0 +1,126 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Golf Stats</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<meta name="theme-color" content="#14532d">
+<style>
+:root{color-scheme:light}
+body{margin:0;font:18px/1.4 system-ui,sans-serif;background:#f6f8f4;color:#102a1a;padding-bottom:env(safe-area-inset-bottom)}
+header{background:#14532d;color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;font-weight:700;font-size:22px}
+main{padding:16px;max-width:520px;margin:auto}
+label{display:block;margin:14px 0 4px;font-weight:600}
+input[type=text],input[type=number]{width:100%;box-sizing:border-box;font:inherit;padding:12px;border:2px solid #9bb5a2;border-radius:8px}
+button{font:inherit;font-weight:700;min-height:48px;min-width:56px;border:2px solid #14532d;border-radius:8px;background:#fff;color:#14532d;padding:6px 14px}
+button.on,button.go{background:#14532d;color:#fff}
+button.go{width:100%;margin-top:16px;background:#facc15;border-color:#facc15;color:#102a1a}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #cfdcd2}
+.row b.n{font-size:28px;min-width:40px;text-align:center;display:inline-block}
+.wide{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}td,th{border:1px solid #9bb5a2;padding:4px;text-align:center}
+</style></head><body><header>Golf Stats</header><main id="app"></main>
+<script>
+const OPT=[["putts","Putts"],["fairway","Fairway hit"],["gir","Green in regulation"],["lost_balls","Lost balls"],["penalties","Penalty strokes"]];
+const LABEL={over_par_per_hole:"Strokes over par per hole",putts_per_hole:"Putting",fairway_pct:"Fairways hit",gir_pct:"Greens in regulation",lost_per_18:"Lost balls",penalties_per_18:"Penalty strokes"};
+const BENCH={low:{putts:1.72,fairway:50.5,gir:48.5,lost_balls:.3,penalties:1.1},mid:{putts:1.82,fairway:48,gir:26,lost_balls:.9,penalties:2.2},high:{putts:1.92,fairway:45,gir:15,lost_balls:1.6,penalties:3.8}};
+const DRILLS={
+putts_per_hole:["Lag putting: roll 10 balls from 30+ feet and try to stop each inside a 3 foot circle.","Gate drill: set two tees just wider than the ball and make 20 straight 3-footers.","Play a 9-hole putting game on the practice green and count every putt."],
+fairway_pct:["Alignment sticks: practice with a stick on the ground aimed at your target.","Hit 20 drives at a narrow target and count how many land in your 'fairway'.","Try a 3-wood or hybrid off the tee on tight holes to build confidence."],
+gir_pct:["Pick one iron and hit 20 balls at a target 150 yards away; track how many land on the 'green'.","Practice distance control: hit 10 shots each with your 9-iron, 7-iron, and 5-iron and write down the carry.","On the course, aim for the middle of the green instead of the pin."],
+lost_per_18:["Work on a safer tee shot: pick a club that keeps the ball in play.","Practice with a target line to fix your miss (slice or hook) on the range.","Always hit a provisional ball when a shot might be lost."],
+penalties_per_18:["Study the scorecard before each hole and note where the trouble is.","Practice recovery shots from the rough and sand so one mistake stays one stroke.","Learn the rules for relief from water and out of bounds so you take the best option."]};
+const app=document.getElementById("app");
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){alert("Could not save on this phone. Screenshot your round.");return false}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const key=c=>c.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,"").replace(/ /g,"_");
+let R=get("current",null);
+const fmt=(k,v)=>k.endsWith("_pct")?v.toFixed(1)+"%":k=="putts_per_hole"?v.toFixed(2)+" per hole":k=="over_par_per_hole"?(v>=0?"+":"")+v.toFixed(2)+" per hole":v.toFixed(1)+" per 18 holes";
+
+function home(){
+ const n=get("rounds",[]).length;
+ app.innerHTML=`${R?'<button class="go" id="res">Resume round</button>':""}
+ <label for="c">Course</label><input type="text" id="c" maxlength="60">
+ <label for="h">Course handicap (-10 to 54)</label><input type="number" id="h" step="0.1" value="${get("hcp","")}">
+ <label>Holes</label><button data-n="9">9</button> <button data-n="18" class="on">18</button>
+ <label>Track</label>${OPT.map(o=>`<button class="on" data-t="${o[0]}">${o[1]}</button> `).join("")}
+ <button class="go" id="start">Start round</button>
+ <p>${n} saved round(s)</p><button id="exp">Back up rounds</button> <label>Import rounds (.json)<input type="file" id="imp" accept=".json" multiple></label>`;
+ app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>app.querySelectorAll("[data-n]").forEach(x=>x.classList.toggle("on",x==b)));
+ app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>b.classList.toggle("on"));
+ if(R)res.onclick=play;
+ start.onclick=()=>{
+  const course=c.value.trim(),hcp=Number(h.value);
+  if(!key(course).replace(/_/g,""))return alert("Enter a course name with a letter or number.");
+  if(h.value===""||hcp<-10||hcp>54)return alert("Enter a handicap from -10 to 54.");
+  if(R&&!confirm("Discard the unfinished round?"))return;
+  put("hcp",hcp);
+  R={course,hcp,n:+app.querySelector("[data-n].on").dataset.n,t:[...app.querySelectorAll("[data-t].on")].map(b=>b.dataset.t),holes:[],i:0};
+  play();
+ };
+ exp.onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(get("rounds",[]),null,2)],{type:"application/json"}));a.download="golf_rounds.json";a.click()};
+ imp.onchange=async()=>{
+  const all=get("rounds",[]),seen=new Set(all.map(r=>r.date+key(r.course)));
+  for(const f of imp.files){try{for(const r of JSON.parse(await f.text())){if(r.date&&r.course&&r.stats&&!seen.has(r.date+key(r.course))){all.push(r);seen.add(r.date+key(r.course))}}}catch(e){alert("Could not read "+f.name)}}
+  all.sort((a,b)=>a.date.localeCompare(b.date));put("rounds",all);home();
+ };
+}
+
+function play(){
+ const i=R.i,t=R.t;
+ const H=R.holes[i]||(R.holes[i]={hole:i+1,par:4,score:4,putts:t.includes("putts")?2:null,fairway:t.includes("fairway")?false:null,gir:t.includes("gir")?false:null,lost_balls:t.includes("lost_balls")?0:null,penalties:t.includes("penalties")?0:null});
+ const step=(k,l)=>`<div class="row">${l}<span><button data-k="${k}" data-d="-1" aria-label="less ${l}">−</button> <b class="n">${H[k]}</b> <button data-k="${k}" data-d="1" aria-label="more ${l}">+</button></span></div>`;
+ const yn=(k,l)=>`<div class="row">${l}<span><button data-y="${k}" data-v="1" class="${H[k]===true?"on":""}">Yes</button> <button data-y="${k}" data-v="0" class="${H[k]===false?"on":""}">No</button></span></div>`;
+ const total=R.holes.reduce((s,x)=>s+x.score-x.par,0);
+ app.innerHTML=`<h2>Hole ${i+1} of ${R.n} <small>(${total>0?"+":""}${total||"even"})</small></h2>`+step("par","Par")+step("score","Score")+
+ OPT.filter(o=>t.includes(o[0])&&!(o[0]=="fairway"&&H.par==3)).map(o=>(o[0]=="fairway"||o[0]=="gir"?yn:step)(...o)).join("")+
+ `<button class="go" id="next">${i+1<R.n?"Save hole":"Finish round"}</button><p><button id="back">${i?"Previous hole":"Home"}</button></p>`;
+ app.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{
+  const k=b.dataset.k,[lo,hi]=k=="par"?[3,5]:k=="score"?[1,15]:[0,H.score];
+  H[k]=Math.min(hi,Math.max(lo,H[k]+ +b.dataset.d));
+  if(k=="par"){if(H.par==3)H.fairway=null;else if(t.includes("fairway")&&H.fairway===null)H.fairway=false}
+  for(const x of["putts","lost_balls","penalties"])if(H[x]>H.score)H[x]=H.score;
+  play();
+ });
+ app.querySelectorAll("[data-y]").forEach(b=>b.onclick=()=>{H[b.dataset.y]=b.dataset.v=="1";play()});
+ back.onclick=()=>{if(i){R.i--;play()}else home()};
+ next.onclick=()=>{if(i+1<R.n){R.i++;play()}else finish()};
+ put("current",R);scrollTo(0,0);
+}
+
+function calc(holes,hcp){
+ const sum=a=>a.reduce((x,y)=>x+Number(y),0),list=k=>holes.map(h=>h[k]).filter(v=>v!==null);
+ const n=holes.length,score=sum(list("score")),par=sum(list("par"));
+ const s={holes_played:n,total_score:score,total_par:par,score_vs_par:score-par,net_score:Math.round((score-hcp*n/18)*10)/10,over_par_per_hole:(score-par)/n};
+ const add=(k,total,rate,f)=>{const a=list(k);s[total]=a.length?sum(a):null;s[rate]=a.length?f(sum(a),a.length):null;return a.length};
+ add("putts","total_putts","putts_per_hole",(x,c)=>x/c);
+ const fc=add("fairway","fairways_hit","fairway_pct",(x,c)=>100*x/c);s.fairway_chances=fc||null;
+ add("gir","gir_count","gir_pct",(x,c)=>100*x/c);
+ add("lost_balls","total_lost","lost_per_18",(x,c)=>x/c*18);
+ add("penalties","total_penalties","penalties_per_18",(x,c)=>x/c*18);
+ return s;
+}
+
+function finish(){
+ const s=calc(R.holes,R.hcp),all=get("rounds",[]),prev=all.filter(r=>key(r.course)==key(R.course));
+ const b=BENCH[R.hcp<10?"low":R.hcp<20?"mid":"high"];
+ const ranked=[["putts_per_hole","putts"],["fairway_pct","fairway",1],["gir_pct","gir",1],["lost_per_18","lost_balls"],["penalties_per_18","penalties"]]
+  .filter(([k])=>s[k]!==null).map(([k,m,big])=>[k,big?(b[m]-s[k])/b[m]:(s[k]-b[m])/Math.max(b[m],.5)]).sort((x,y)=>y[1]-x[1]);
+ const comp=Object.keys(LABEL).filter(k=>s[k]!==null).map(k=>{
+  const old=prev.map(r=>r.stats?.[k]).filter(v=>v!=null);if(!old.length)return"";
+  const avg=old.reduce((x,y)=>x+y)/old.length,d=s[k]-avg,pct=k.endsWith("_pct");
+  const v=Math.abs(d)<=(pct?1:.05)?"about the same":(d<0)!=pct?"BETTER than your average":"worse than your average";
+  return`<p>${LABEL[k]}: ${fmt(k,s[k])} vs ${fmt(k,avg)} avg, ${v}</p>`}).join("");
+ const now=new Date(),p=x=>String(x).padStart(2,"0");
+ all.push({date:`${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}`,course:R.course,handicap:R.hcp,stats:s,holes:R.holes});
+ if(!put("rounds",all))return;
+ const show=v=>v===null?"-":v===true?"Y":v===false?"N":v;
+ const table=`<div class="wide"><table><tr>${["Hole","Par","Score","Putts","FIR","GIR","Lost","Pen"].map(x=>`<th>${x}</th>`).join("")}</tr>${R.holes.map(h=>`<tr>${["hole","par","score","putts","fairway","gir","lost_balls","penalties"].map(k=>`<td>${show(h[k])}</td>`).join("")}</tr>`).join("")}</table></div>`;
+ const area=(t,[k])=>`<p>${t}: <b>${LABEL[k]}</b> (${fmt(k,s[k])})</p>`;
+ const plan=ranked.filter(r=>r[1]>0).slice(0,2).map(([k])=>`<h3>Work on: ${LABEL[k]}</h3><ol>${DRILLS[k].map(d=>`<li>${d}</li>`).join("")}</ol>`).join("");
+ app.innerHTML=`<h2>${esc(R.course)}: ${s.total_score} (${s.score_vs_par>=0?"+":""}${s.score_vs_par})</h2><p>Net score: ${s.net_score}</p>`+table+
+ `<h3>Strengths and weaknesses</h3>`+(ranked.length>1?area("Weakest",ranked[0])+area("Strongest",ranked.at(-1)):ranked.length?area("Only stat tracked",ranked[0]):"<p>No optional stats tracked.</p>")+
+ `<h3>Compared to past rounds here</h3>`+(comp||"<p>First round here, or no matching stats yet.</p>")+
+ `<h3>Practice plan</h3>`+(plan||"<p>Nothing is below the typical level. Keep it up!</p>")+`<button class="go" id="done">Done</button>`;
+ R=null;localStorage.removeItem("current");done.onclick=home;scrollTo(0,0);
+}
+home();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script></body></html>
