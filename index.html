@@ -15,7 +15,11 @@ button.go{width:100%;margin-top:16px;background:#facc15;border-color:#facc15;col
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #cfdcd2}
 .row b.n{font-size:28px;min-width:40px;text-align:center;display:inline-block}
 .wide{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}td,th{border:1px solid #9bb5a2;padding:4px;text-align:center}
-button.on::before{content:"✓ "}
+.hero{position:relative;overflow:hidden;background:linear-gradient(#7dd3fc,#e0f2fe 65%,#3f9b4f 65%,#14532d);border-radius:18px;padding:18px;min-height:180px}.hero h1{margin:0;font-size:28px}.hero p{position:absolute;bottom:0;left:18px;color:#fff;font-weight:700}
+.flag{position:absolute;right:45px;bottom:35px;width:4px;height:100px;background:#fff}.flag::after{content:"";position:absolute;left:4px;border:18px solid transparent;border-left:40px solid #facc15;border-right:0}
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}.menu button{min-height:100px;text-align:left}small{display:block;font-weight:400;font-size:14px}h2 small,summary small{display:inline}
+button.on::before{content:"✓ "}.wideb{display:block;width:100%;margin:8px 0;text-align:left}details{border-bottom:1px solid #cfdcd2;padding:10px 0}summary{font-weight:700;min-height:32px}
+.chart{display:flex;align-items:flex-end;gap:6px}.chart div{flex:1;text-align:center;font-size:12px}.chart i{display:block;background:#14532d;border-radius:4px 4px 0 0}.chart span{display:block}
 #msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#102a1a;color:#fff;padding:10px 20px;border-radius:24px;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none}
 .track{display:grid;grid-template-columns:1fr;gap:10px}.track button{text-align:left}
 </style></head><body><header>Golf Stats</header><main id="app"></main><div id="msg" role="status"></div>
@@ -37,17 +41,81 @@ const key=c=>c.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,"").replace(/ /g,"_");
 let R=get("current",null);
 const fmt=(k,v)=>k.endsWith("_pct")?v.toFixed(1)+"%":k=="putts_per_hole"?v.toFixed(2)+" per hole":k=="over_par_per_hole"?(v>=0?"+":"")+v.toFixed(2)+" per hole":v.toFixed(1)+" per 18 holes";
 
+const rounds=()=>get("rounds",[]),avg=a=>a.reduce((x,y)=>x+y,0)/a.length,sign=v=>(v>0?"+":"")+v;
+const courseList=()=>[...new Map(rounds().map(r=>[key(r.course),r.course])).values()];
+function savedPar(course,i){for(const r of rounds().reverse())if(key(r.course)==key(course)&&r.holes?.[i])return r.holes[i].par}
+function page(title,html){app.innerHTML=`<button class="nav">‹ Home</button><h2>${title}</h2>${html}`;app.querySelector(".nav").onclick=home;scrollTo(0,0)}
+function each(sel,fn){app.querySelectorAll(sel).forEach(b=>b.onclick=()=>fn(+b.dataset.j))}
+
 function home(){
- const n=get("rounds",[]).length;
- app.innerHTML=`${R?'<button class="go" id="res">Resume round</button>':""}
- <label for="c">Course</label><input type="text" id="c" maxlength="60">
+ const a=rounds(),last=a.at(-1);
+ app.innerHTML=`<div class="hero"><div class="flag"></div><h1>Track every shot,<br>fix your game</h1><p>${last?`Last round: ${last.stats.total_score} at ${esc(last.course)}`:"Your first round starts here."}</p></div>
+ ${R?'<button class="go" id="res">Resume round</button>':""}
+ <div class="menu"><button id="m1">⛳ New round<small>Score it hole by hole</small></button><button id="m2">📊 My courses<small>Averages and trends</small></button><button id="m3">🗂 Round history<small>View, fix or delete</small></button><button id="m4">🎲 Golf games<small>Rules and examples</small></button></div>`;
+ if(R)res.onclick=play;m1.onclick=newRound;m2.onclick=courses;m3.onclick=history_;m4.onclick=()=>games();
+}
+
+function courses(){
+ const l=courseList();
+ page("My courses",l.length?l.map((c,j)=>`<button class="wideb" data-j="${j}">${esc(c)}</button>`).join(""):"<p>Finish a round to see your courses here.</p>");
+ each("[data-j]",j=>course(l[j]));
+}
+
+function chart(title,a,f,fmtv){
+ const d=a.map(r=>({v:f(r),d:r.date.slice(5,10)})).filter(x=>x.v!=null).slice(-8);
+ if(!d.length)return"";
+ const max=Math.max(...d.map(x=>Math.abs(x.v)),.1);
+ return`<h3>${title}</h3><div class="chart">${d.map(x=>`<div><span>${fmtv(x.v)}</span><i style="height:${Math.max(3,Math.abs(x.v)/max*110)}px"></i><span>${x.d}</span></div>`).join("")}</div>`;
+}
+
+function course(name){
+ const a=rounds().filter(r=>key(r.course)==key(name));
+ const size=n=>{const s=a.filter(r=>r.stats.holes_played==n).map(r=>r.stats.total_score);return s.length?`<p>${n} holes: average <b>${avg(s).toFixed(1)}</b>, best <b>${Math.min(...s)}</b> (${s.length} rounds)</p>`:""};
+ const stats=Object.keys(LABEL).map(k=>{const v=a.map(r=>r.stats[k]).filter(x=>x!=null);return v.length?`<div class="row">${LABEL[k]}<b>${fmt(k,avg(v))}</b></div>`:""}).join("");
+ const holes={};a.forEach(r=>r.holes?.forEach(h=>(holes[h.hole]??=[]).push(h.score-h.par)));
+ const hard=Object.entries(holes).map(([h,v])=>[h,avg(v)]).sort((x,y)=>y[1]-x[1]).slice(0,3);
+ page(esc(name),size(9)+size(18)+chart("Over par, per 18 holes",a,r=>r.stats.over_par_per_hole*18,v=>sign(Math.round(v)))+chart("Putts per hole",a,r=>r.stats.putts_per_hole,v=>v.toFixed(1))+stats+`<h3>Holes costing you most</h3>${hard.map(([h,v])=>`<div class="row">Hole ${h}<b>${sign(v.toFixed(1))} avg</b></div>`).join("")}`);
+}
+
+function history_(){
+ const a=rounds();
+ page("Round history",a.map((r,j)=>`<details><summary>${esc(r.course)}: ${r.stats.total_score}<small> ${r.date.slice(0,10)}</small></summary><div class="wide">${scoreTable(r.holes||[])}</div><button data-j="${j}" data-a="fix">Fix scores</button> <button data-j="${j}" data-a="del">Delete</button></details>`).reverse().join("")+`<p><button id="exp">Back up rounds</button></p><label>Import rounds (.json)<input type="file" id="imp" accept=".json" multiple></label>`);
+ each('[data-a="del"]',j=>{if(confirm("Delete this round for good?")){a.splice(j,1);put("rounds",a);history_()}});
+ each('[data-a="fix"]',j=>{
+  if(R&&!confirm("Discard the unfinished round?"))return;
+  const r=a[j];R={course:r.course,hcp:r.handicap,n:r.holes.length,t:OPT.map(o=>o[0]).filter(k=>r.holes.some(h=>h[k]!==null)),holes:r.holes,i:0,edit:r.date};play();
+ });
+ exp.onclick=()=>{const l=document.createElement("a");l.href=URL.createObjectURL(new Blob([JSON.stringify(rounds(),null,2)],{type:"application/json"}));l.download="golf_rounds.json";l.click()};
+ imp.onchange=async()=>{
+  const all=rounds(),seen=new Set(all.map(r=>r.date+key(r.course)));
+  for(const f of imp.files){try{for(const r of JSON.parse(await f.text()))if(r.date&&r.course&&r.stats&&!seen.has(r.date+key(r.course))){all.push(r);seen.add(r.date+key(r.course))}}catch(e){alert("Could not read "+f.name)}}
+  all.sort((x,y)=>x.date.localeCompare(y.date));put("rounds",all);history_();
+ };
+}
+
+const GAMES=[
+["Skins","2 to 4","Each hole is worth one skin. The lowest score alone wins it. A tie carries the skin to the next hole.","Holes 1 and 2 are tied. Sam birdies hole 3 and wins 3 skins."],
+["Nassau","2 or 2 teams","Three separate matches: front 9, back 9 and all 18. Win a hole with the lower score. Each match is worth a point.","You win the front, lose the back and win overall: 2 points to 1."],
+["Stableford","Any","Points per hole: double bogey or worse 0, bogey 1, par 2, birdie 3, eagle 4, albatross 5. Most points wins.","Par, bogey, birdie on three holes scores 2 + 1 + 3 = 6."],
+["Wolf","4","Players take turns as Wolf, who tees off first. After each other drive, the Wolf picks that player as partner or passes, deciding before the next one hits. Going alone doubles the points.","You pass on Ana, then take Ben after a great drive. You and Ben play the other two."],
+["Bingo Bango Bongo","2 to 4","One point each for first on the green, closest to the pin once all are on, and first in the hole. Farthest from the hole plays first.","Ana reaches the green first, you end up closest and Ben holes out first: one point each."],
+["Scramble","Teams of 2 to 4","Everyone hits, the team picks the best shot, and all play from there until holed.","Your drive is in the trees but Ben's is in the fairway, so you both hit from Ben's."],
+["Snake","2 or more","Three-putt and you hold the snake until someone else does. Whoever holds it at the end loses.","Sam three-putts hole 4, you three-putt hole 16. If nobody else does, you lose."]];
+function games(open){
+ page("Golf games",`<button class="go" id="rnd">Pick a game for me</button>${GAMES.map((g,j)=>`<details ${j===open?"open":""}><summary>${g[0]}<small> ${g[1]} players</small></summary><p>${g[2]}</p><p><b>Example:</b> ${g[3]}</p></details>`).join("")}`);
+ rnd.onclick=()=>{const j=Math.random()*GAMES.length|0;games(j);app.querySelectorAll("details")[j].scrollIntoView()};
+}
+
+function newRound(){
+ app.innerHTML=`<button id="hm">‹ Home</button>${R?'<button class="go" id="res">Resume round</button>':""}
+ <label for="c">Course</label><input type="text" id="c" maxlength="60" list="cl" autocomplete="off"><datalist id="cl">${courseList().map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
  <label for="h">Course handicap (-10 to 54)</label><input type="number" id="h" step="0.1" value="${get("hcp","")}">
  <p>Green with ✓ means selected.</p><label>Holes</label><button data-n="9">9</button> <button data-n="18" class="on">18</button>
  <label>Stats to track</label><div class="track">${OPT.map(o=>`<button class="on" data-t="${o[0]}">${o[1]}</button> `).join("")}</div>
- <button class="go" id="start">Start round</button>
- <p>${n} saved round(s)</p><button id="exp">Back up rounds</button> <label>Import rounds (.json)<input type="file" id="imp" accept=".json" multiple></label>`;
+ <button class="go" id="start">Start round</button>`;
  app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>app.querySelectorAll("[data-n]").forEach(x=>x.classList.toggle("on",x==b)));
  app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>b.classList.toggle("on"));
+ hm.onclick=home;
  if(R)res.onclick=play;
  start.onclick=()=>{
   const course=c.value.trim(),hcp=Number(h.value);
@@ -57,12 +125,6 @@ function home(){
   put("hcp",hcp);
   R={course,hcp,n:+app.querySelector("[data-n].on").dataset.n,t:[...app.querySelectorAll("[data-t].on")].map(b=>b.dataset.t),holes:[],i:0};
   play();
- };
- exp.onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(get("rounds",[]),null,2)],{type:"application/json"}));a.download="golf_rounds.json";a.click()};
- imp.onchange=async()=>{
-  const all=get("rounds",[]),seen=new Set(all.map(r=>r.date+key(r.course)));
-  for(const f of imp.files){try{for(const r of JSON.parse(await f.text())){if(r.date&&r.course&&r.stats&&!seen.has(r.date+key(r.course))){all.push(r);seen.add(r.date+key(r.course))}}}catch(e){alert("Could not read "+f.name)}}
-  all.sort((a,b)=>a.date.localeCompare(b.date));put("rounds",all);home();
  };
 }
 
@@ -74,7 +136,7 @@ function moved(dir,text){
 
 function play(){
  const i=R.i,t=R.t;
- const H=R.holes[i]||(R.holes[i]={hole:i+1,par:4,score:4,putts:t.includes("putts")?2:null,fairway:t.includes("fairway")?false:null,gir:t.includes("gir")?false:null,lost_balls:t.includes("lost_balls")?0:null,penalties:t.includes("penalties")?0:null});
+ const H=R.holes[i]||(R.holes[i]={hole:i+1,par:savedPar(R.course,i)||4,score:savedPar(R.course,i)||4,putts:t.includes("putts")?2:null,fairway:t.includes("fairway")?false:null,gir:t.includes("gir")?false:null,lost_balls:t.includes("lost_balls")?0:null,penalties:t.includes("penalties")?0:null});
  const step=(k,l)=>`<div class="row">${l}<span><button data-k="${k}" data-d="-1" aria-label="less ${l}">−</button> <b class="n">${H[k]}</b> <button data-k="${k}" data-d="1" aria-label="more ${l}">+</button></span></div>`;
  const yn=(k,l)=>`<div class="row">${l}<span><button data-y="${k}" data-v="1" class="${H[k]===true?"on":""}">Yes</button> <button data-y="${k}" data-v="0" class="${H[k]===false?"on":""}">No</button></span></div>`;
  const total=R.holes.reduce((s,x)=>s+x.score-x.par,0);
@@ -107,8 +169,13 @@ function calc(holes,hcp){
  return s;
 }
 
+function scoreTable(holes){
+ const show=v=>v===null?"-":v===true?"Y":v===false?"N":v;
+ return`<table><tr>${["Hole","Par","Score","Putts","FIR","GIR","Lost","Pen"].map(x=>`<th>${x}</th>`).join("")}</tr>${holes.map(h=>`<tr>${["hole","par","score","putts","fairway","gir","lost_balls","penalties"].map(k=>`<td>${show(h[k])}</td>`).join("")}</tr>`).join("")}</table>`;
+}
+
 function finish(){
- const s=calc(R.holes,R.hcp),all=get("rounds",[]),prev=all.filter(r=>key(r.course)==key(R.course));
+ const s=calc(R.holes,R.hcp),all=get("rounds",[]),prev=all.filter(r=>key(r.course)==key(R.course)&&r.date!==R.edit);
  const b=BENCH[R.hcp<10?"low":R.hcp<20?"mid":"high"];
  const ranked=[["putts_per_hole","putts"],["fairway_pct","fairway",1],["gir_pct","gir",1],["lost_per_18","lost_balls"],["penalties_per_18","penalties"]]
   .filter(([k])=>s[k]!==null).map(([k,m,big])=>[k,big?(b[m]-s[k])/b[m]:(s[k]-b[m])/Math.max(b[m],.5)]).sort((x,y)=>y[1]-x[1]);
@@ -118,10 +185,10 @@ function finish(){
   const v=Math.abs(d)<=(pct?1:.05)?"about the same":(d<0)!=pct?"BETTER than your average":"worse than your average";
   return`<p>${LABEL[k]}: ${fmt(k,s[k])} vs ${fmt(k,avg)} avg, ${v}</p>`}).join("");
  const now=new Date(),p=x=>String(x).padStart(2,"0");
- all.push({date:`${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}`,course:R.course,handicap:R.hcp,stats:s,holes:R.holes});
+ const j=all.findIndex(r=>r.date===R.edit&&key(r.course)==key(R.course));
+ all.splice(j<0?all.length:j,j<0?0:1,{date:R.edit||`${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}`,course:R.course,handicap:R.hcp,stats:s,holes:R.holes});
  if(!put("rounds",all))return;
- const show=v=>v===null?"-":v===true?"Y":v===false?"N":v;
- const table=`<div class="wide"><table><tr>${["Hole","Par","Score","Putts","FIR","GIR","Lost","Pen"].map(x=>`<th>${x}</th>`).join("")}</tr>${R.holes.map(h=>`<tr>${["hole","par","score","putts","fairway","gir","lost_balls","penalties"].map(k=>`<td>${show(h[k])}</td>`).join("")}</tr>`).join("")}</table></div>`;
+ const table=`<div class="wide">${scoreTable(R.holes)}</div>`;
  const area=(t,[k])=>`<p>${t}: <b>${LABEL[k]}</b> (${fmt(k,s[k])})</p>`;
  const plan=ranked.filter(r=>r[1]>0).slice(0,2).map(([k])=>`<h3>Work on: ${LABEL[k]}</h3><ol>${DRILLS[k].map(d=>`<li>${d}</li>`).join("")}</ol>`).join("");
  app.innerHTML=`<h2>${esc(R.course)}: ${s.total_score} (${s.score_vs_par>=0?"+":""}${s.score_vs_par})</h2><p>Net score: ${s.net_score}</p>`+table+
